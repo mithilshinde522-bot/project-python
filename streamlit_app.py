@@ -57,8 +57,14 @@ div.stButton > button {
 @st.cache_resource
 def get_database():
 
-    url = st.secrets["SUPABASE_URL"]
-    key = st.secrets["SUPABASE_KEY"]
+    url = st.secrets["SUPABASE_URL"].strip()
+    key = st.secrets["SUPABASE_KEY"].strip()
+
+    if not url.startswith("https://"):
+        raise ValueError(
+            "Invalid Supabase URL. "
+            "Check SUPABASE_URL in Streamlit Secrets."
+        )
 
     return create_client(url, key)
 
@@ -67,8 +73,15 @@ try:
     supabase = get_database()
 
 except Exception as e:
+
     st.error("Unable to connect to Supabase.")
-    st.exception(e)
+
+    st.write("ERROR TYPE:")
+    st.code(type(e).__name__)
+
+    st.write("ERROR DETAILS:")
+    st.code(str(e))
+
     st.stop()
 
 
@@ -161,7 +174,11 @@ with st.sidebar:
 
     st.divider()
 
-    if st.button("🔄 Refresh Data", use_container_width=True):
+    if st.button(
+        "🔄 Refresh Data",
+        use_container_width=True
+    ):
+        st.cache_resource.clear()
         st.rerun()
 
     st.caption("Powered by Python + Streamlit")
@@ -179,20 +196,40 @@ try:
 except Exception as e:
 
     st.error("Unable to load database records.")
-    st.exception(e)
+
+    st.subheader("Database Error Details")
+
+    st.write("ERROR TYPE:")
+    st.code(type(e).__name__)
+
+    st.write("ERROR MESSAGE:")
+
+    st.code(str(e))
+
+    st.info(
+        "Please copy the error message and share it "
+        "so the database problem can be fixed."
+    )
+
     st.stop()
 
+
+# ==========================================
+# PROCESS DATABASE DATA
+# ==========================================
 
 car_lookup = {
     car["id"]: car for car in cars
 }
 
 available_cars = [
-    car for car in cars if car["available"]
+    car for car in cars
+    if car["available"]
 ]
 
 rented_cars = [
-    car for car in cars if not car["available"]
+    car for car in cars
+    if not car["available"]
 ]
 
 
@@ -219,10 +256,7 @@ if page == "Dashboard":
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Cars",
-        len(cars)
-    )
+    col1.metric("Total Cars", len(cars))
 
     col2.metric(
         "Available Cars",
@@ -260,12 +294,16 @@ if page == "Dashboard":
             "available": "Availability"
         })
 
-        df["Rent Per Day"] = df["Rent Per Day"].apply(money)
+        df["Rent Per Day"] = (
+            df["Rent Per Day"].apply(money)
+        )
 
-        df["Availability"] = df["Availability"].map({
-            True: "Available",
-            False: "Rented"
-        })
+        df["Availability"] = (
+            df["Availability"].map({
+                True: "Available",
+                False: "Rented"
+            })
+        )
 
         st.dataframe(
             df,
@@ -322,7 +360,9 @@ elif page == "Available Cars":
             "rent": "Rent Per Day"
         })
 
-        df["Rent Per Day"] = df["Rent Per Day"].apply(money)
+        df["Rent Per Day"] = (
+            df["Rent Per Day"].apply(money)
+        )
 
         st.dataframe(
             df[[
@@ -337,7 +377,9 @@ elif page == "Available Cars":
 
     else:
 
-        st.warning("No cars are currently available.")
+        st.warning(
+            "No cars are currently available."
+        )
 
 
 # ==========================================
@@ -380,7 +422,9 @@ elif page == "Rent a Car":
 
             selected_vehicle = car_lookup[car_id]
 
-            total = float(selected_vehicle["rent"]) * days
+            total = (
+                float(selected_vehicle["rent"]) * days
+            )
 
             st.info(
                 f"Total Rental Amount: {money(total)}"
@@ -396,7 +440,9 @@ elif page == "Rent a Car":
 
                 if not customer.strip():
 
-                    st.error("Please enter customer name.")
+                    st.error(
+                        "Please enter customer name."
+                    )
 
                 else:
 
@@ -417,14 +463,18 @@ elif page == "Rent a Car":
 
                     except Exception as e:
 
-                        st.error(
-                            f"Rental failed: {str(e)}"
-                        )
+                        st.error("Rental failed.")
+                        st.code(str(e))
+
 
     else:
 
         st.warning("No cars available for rent.")
 
+
+# ==========================================
+# RENTAL SUCCESS MESSAGE
+# ==========================================
 
 if "rental_success" in st.session_state:
 
@@ -470,21 +520,27 @@ elif page == "Return a Car":
                     )
 
                     st.session_state["return_success"] = (
-                        f'{result["car_name"]} returned successfully!'
+                        f'{result["car_name"]} '
+                        f'returned successfully!'
                     )
 
                     st.rerun()
 
                 except Exception as e:
 
-                    st.error(
-                        f"Return failed: {str(e)}"
-                    )
+                    st.error("Return failed.")
+                    st.code(str(e))
 
     else:
 
-        st.info("There are no rented cars to return.")
+        st.info(
+            "There are no rented cars to return."
+        )
 
+
+# ==========================================
+# RETURN SUCCESS MESSAGE
+# ==========================================
 
 if "return_success" in st.session_state:
 
@@ -511,8 +567,10 @@ elif page == "Search Car":
         results = [
             car for car in cars
             if (
-                search.strip().lower() in str(car["id"]).lower()
-                or search.strip().lower() in car["name"].lower()
+                search.strip().lower()
+                in str(car["id"]).lower()
+                or search.strip().lower()
+                in car["name"].lower()
             )
         ]
 
@@ -528,8 +586,15 @@ elif page == "Search Car":
 
                         st.subheader(car["name"])
 
-                        st.write("Car ID:", car["id"])
-                        st.write("Car Type:", car["type"])
+                        st.write(
+                            "Car ID:",
+                            car["id"]
+                        )
+
+                        st.write(
+                            "Car Type:",
+                            car["type"]
+                        )
 
                         st.write(
                             "Rent Per Day:",
@@ -571,16 +636,36 @@ elif page == "Rental History":
             )
 
             history.append({
+
                 "Rental ID": rental["id"],
+
                 "Customer": rental["customer"],
-                "Car": car.get("name", "Unknown"),
+
+                "Car": car.get(
+                    "name",
+                    "Unknown"
+                ),
+
                 "Days": rental["days"],
-                "Rent Per Day": money(rental["rent_per_day"]),
-                "Total Amount": money(rental["total"]),
+
+                "Rent Per Day": money(
+                    rental["rent_per_day"]
+                ),
+
+                "Total Amount": money(
+                    rental["total"]
+                ),
+
                 "Status": rental["status"],
+
                 "Rental Date": rental["rented_at"],
+
                 "Due Date": rental["due_date"],
-                "Returned At": rental["returned_at"] or "-"
+
+                "Returned At": (
+                    rental["returned_at"] or "-"
+                )
+
             })
 
         df = pd.DataFrame(history)
@@ -612,7 +697,9 @@ elif page == "Rental History":
 
     else:
 
-        st.info("No rental history available.")
+        st.info(
+            "No rental history available."
+        )
 
 
 # ==========================================
