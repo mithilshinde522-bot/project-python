@@ -1,29 +1,57 @@
+
 import streamlit as st
 import pandas as pd
-
-try:
-    from supabase import create_client
-except ImportError:
-    st.error(
-        "Supabase package is missing. "
-        "Please check requirements.txt and redeploy."
-    )
-    st.stop()
-
+from supabase import create_client
 
 # ==========================================
 # PAGE CONFIGURATION
 # ==========================================
 
 st.set_page_config(
-    page_title="Car Rental System",
+    page_title="Car Rental Management System",
     page_icon="🚗",
-    layout="wide"
+    layout="wide",
+    initial_sidebar_state="expanded"
 )
+
+# ==========================================
+# CUSTOM CSS
+# ==========================================
+
+st.markdown("""
+<style>
+.stApp {
+    background-color: #f5f7fb;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 2rem;
+}
+
+h1 {
+    color: #17365d;
+    font-weight: 800;
+}
+
+div[data-testid="stMetric"] {
+    background: white;
+    border: 1px solid #e2e8f0;
+    padding: 18px;
+    border-radius: 12px;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.04);
+}
+
+div.stButton > button {
+    border-radius: 9px;
+    font-weight: 600;
+}
+</style>
+""", unsafe_allow_html=True)
 
 
 # ==========================================
-# DATABASE CONNECTION
+# SUPABASE CONNECTION
 # ==========================================
 
 @st.cache_resource
@@ -37,10 +65,9 @@ def get_database():
 
 try:
     supabase = get_database()
-    supabase.table("cars").select("id").limit(1).execute()
 
 except Exception as e:
-    st.error("Database connection failed.")
+    st.error("Unable to connect to Supabase.")
     st.exception(e)
     st.stop()
 
@@ -50,26 +77,31 @@ except Exception as e:
 # ==========================================
 
 def get_cars():
+
     response = (
         supabase.table("cars")
         .select("*")
         .order("id")
         .execute()
     )
+
     return response.data
 
 
 def get_rentals():
+
     response = (
         supabase.table("rentals")
         .select("*")
         .order("rented_at", desc=True)
         .execute()
     )
+
     return response.data
 
 
 def rent_vehicle(car_id, customer, days):
+
     response = supabase.rpc(
         "rent_car",
         {
@@ -83,28 +115,40 @@ def rent_vehicle(car_id, customer, days):
 
 
 def return_vehicle(car_id):
+
     response = supabase.rpc(
         "return_car",
-        {"p_car_id": car_id}
+        {
+            "p_car_id": car_id
+        }
     ).execute()
 
     return response.data
 
 
+# ==========================================
+# HELPER FUNCTION
+# ==========================================
+
 def money(value):
+
     return f"Rs. {float(value):,.2f}"
 
 
 # ==========================================
-# SIDEBAR
+# SIDEBAR NAVIGATION
 # ==========================================
 
 with st.sidebar:
 
     st.title("🚗 Car Rental")
 
+    st.caption("Management Dashboard")
+
+    st.divider()
+
     page = st.radio(
-        "MENU",
+        "MAIN MENU",
         [
             "Dashboard",
             "Available Cars",
@@ -117,24 +161,31 @@ with st.sidebar:
 
     st.divider()
 
-    st.caption("Car Rental Management System")
+    if st.button("🔄 Refresh Data", use_container_width=True):
+        st.rerun()
+
+    st.caption("Powered by Python + Streamlit")
 
 
 # ==========================================
-# LOAD DATA
+# LOAD DATABASE DATA
 # ==========================================
 
 try:
+
     cars = get_cars()
     rentals = get_rentals()
 
 except Exception as e:
+
     st.error("Unable to load database records.")
     st.exception(e)
     st.stop()
 
 
-car_lookup = {car["id"]: car for car in cars}
+car_lookup = {
+    car["id"]: car for car in cars
+}
 
 available_cars = [
     car for car in cars if car["available"]
@@ -152,8 +203,10 @@ rented_cars = [
 st.title("🚗 Car Rental Management System")
 
 st.caption(
-    "Manage your vehicles, customers and rentals."
+    "Manage vehicles, customers and rental operations."
 )
+
+st.divider()
 
 
 # ==========================================
@@ -166,19 +219,34 @@ if page == "Dashboard":
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric("Total Cars", len(cars))
-    col2.metric("Available Cars", len(available_cars))
-    col3.metric("Rented Cars", len(rented_cars))
+    col1.metric(
+        "Total Cars",
+        len(cars)
+    )
 
-    active = [
-        r for r in rentals if r["status"] == "Active"
+    col2.metric(
+        "Available Cars",
+        len(available_cars)
+    )
+
+    col3.metric(
+        "Rented Cars",
+        len(rented_cars)
+    )
+
+    active_rentals = [
+        r for r in rentals
+        if r["status"] == "Active"
     ]
 
-    col4.metric("Active Rentals", len(active))
+    col4.metric(
+        "Active Rentals",
+        len(active_rentals)
+    )
 
     st.divider()
 
-    st.subheader("Car Inventory")
+    st.subheader("🚘 Car Inventory")
 
     if cars:
 
@@ -187,7 +255,7 @@ if page == "Dashboard":
         df = df.rename(columns={
             "id": "Car ID",
             "name": "Car Name",
-            "type": "Type",
+            "type": "Car Type",
             "rent": "Rent Per Day",
             "available": "Availability"
         })
@@ -205,11 +273,27 @@ if page == "Dashboard":
             hide_index=True
         )
 
+    else:
+
+        st.info("No cars available in database.")
+
+    st.divider()
+
+    st.subheader("📊 Rental Summary")
+
+    col1, col2 = st.columns(2)
+
     total_revenue = sum(
-        float(r["total"]) for r in rentals
+        float(r["total"])
+        for r in rentals
     )
 
-    st.metric(
+    col1.metric(
+        "Total Rental Records",
+        len(rentals)
+    )
+
+    col2.metric(
         "Total Booked Rental Value",
         money(total_revenue)
     )
@@ -223,6 +307,10 @@ elif page == "Available Cars":
 
     st.header("🚘 Available Cars")
 
+    st.write(
+        f"Available vehicles: {len(available_cars)}"
+    )
+
     if available_cars:
 
         df = pd.DataFrame(available_cars)
@@ -230,7 +318,7 @@ elif page == "Available Cars":
         df = df.rename(columns={
             "id": "Car ID",
             "name": "Car Name",
-            "type": "Type",
+            "type": "Car Type",
             "rent": "Rent Per Day"
         })
 
@@ -240,7 +328,7 @@ elif page == "Available Cars":
             df[[
                 "Car ID",
                 "Car Name",
-                "Type",
+                "Car Type",
                 "Rent Per Day"
             ]],
             use_container_width=True,
@@ -248,7 +336,8 @@ elif page == "Available Cars":
         )
 
     else:
-        st.warning("No cars available.")
+
+        st.warning("No cars are currently available.")
 
 
 # ==========================================
@@ -263,45 +352,51 @@ elif page == "Rent a Car":
 
         with st.form("rent_form"):
 
-            customer = st.text_input("Customer Name")
+            customer = st.text_input(
+                "Customer Name",
+                placeholder="Enter customer name"
+            )
 
-            options = {
+            car_options = {
                 f'{c["id"]} - {c["name"]} '
                 f'({money(c["rent"])}/day)': c["id"]
                 for c in available_cars
             }
 
-            selected = st.selectbox(
+            selected_car = st.selectbox(
                 "Select Car",
-                list(options.keys())
+                list(car_options.keys())
             )
 
             days = st.number_input(
                 "Number of Days",
                 min_value=1,
                 max_value=365,
-                value=1
+                value=1,
+                step=1
             )
 
-            car_id = options[selected]
+            car_id = car_options[selected_car]
 
-            total = (
-                float(car_lookup[car_id]["rent"]) * days
+            selected_vehicle = car_lookup[car_id]
+
+            total = float(selected_vehicle["rent"]) * days
+
+            st.info(
+                f"Total Rental Amount: {money(total)}"
             )
 
-            st.info(f"Total Amount: {money(total)}")
-
-            submit = st.form_submit_button(
+            submitted = st.form_submit_button(
                 "Confirm Rental",
                 type="primary",
                 use_container_width=True
             )
 
-            if submit:
+            if submitted:
 
                 if not customer.strip():
 
-                    st.error("Enter customer name.")
+                    st.error("Please enter customer name.")
 
                 else:
 
@@ -313,24 +408,29 @@ elif page == "Rent a Car":
                             int(days)
                         )
 
-                        st.session_state["rent_message"] = (
-                            f"Rental successful! "
+                        st.session_state["rental_success"] = (
+                            f"Car rented successfully! "
                             f"Rental ID: {result['rental_id']}"
                         )
 
                         st.rerun()
 
                     except Exception as e:
-                        st.error(f"Rental failed: {e}")
+
+                        st.error(
+                            f"Rental failed: {str(e)}"
+                        )
 
     else:
-        st.warning("No cars available.")
+
+        st.warning("No cars available for rent.")
 
 
-# Show rental success after rerun
-if "rent_message" in st.session_state:
+if "rental_success" in st.session_state:
 
-    st.success(st.session_state.pop("rent_message"))
+    st.success(
+        st.session_state.pop("rental_success")
+    )
 
 
 # ==========================================
@@ -343,46 +443,54 @@ elif page == "Return a Car":
 
     if rented_cars:
 
-        options = {
+        car_options = {
             f'{c["id"]} - {c["name"]}': c["id"]
             for c in rented_cars
         }
 
         with st.form("return_form"):
 
-            selected = st.selectbox(
+            selected_car = st.selectbox(
                 "Select Rented Car",
-                list(options.keys())
+                list(car_options.keys())
             )
 
-            submit = st.form_submit_button(
+            submitted = st.form_submit_button(
                 "Return Car",
                 type="primary",
                 use_container_width=True
             )
 
-            if submit:
+            if submitted:
 
                 try:
 
-                    result = return_vehicle(options[selected])
+                    result = return_vehicle(
+                        car_options[selected_car]
+                    )
 
-                    st.session_state["return_message"] = (
+                    st.session_state["return_success"] = (
                         f'{result["car_name"]} returned successfully!'
                     )
 
                     st.rerun()
 
                 except Exception as e:
-                    st.error(f"Return failed: {e}")
+
+                    st.error(
+                        f"Return failed: {str(e)}"
+                    )
 
     else:
-        st.info("No rented cars found.")
+
+        st.info("There are no rented cars to return.")
 
 
-if "return_message" in st.session_state:
+if "return_success" in st.session_state:
 
-    st.success(st.session_state.pop("return_message"))
+    st.success(
+        st.session_state.pop("return_success")
+    )
 
 
 # ==========================================
@@ -394,15 +502,18 @@ elif page == "Search Car":
     st.header("🔍 Search Car")
 
     search = st.text_input(
-        "Enter Car ID or Car Name"
+        "Enter Car ID or Car Name",
+        placeholder="Example: 1 or Maruti Swift"
     )
 
     if search.strip():
 
         results = [
-            c for c in cars
-            if search.lower() in str(c["id"]).lower()
-            or search.lower() in c["name"].lower()
+            car for car in cars
+            if (
+                search.strip().lower() in str(car["id"]).lower()
+                or search.strip().lower() in car["name"].lower()
+            )
         ]
 
         if results:
@@ -411,19 +522,33 @@ elif page == "Search Car":
 
                 with st.container(border=True):
 
-                    st.subheader(car["name"])
+                    col1, col2 = st.columns([3, 1])
 
-                    st.write("Car ID:", car["id"])
-                    st.write("Type:", car["type"])
-                    st.write("Rent Per Day:", money(car["rent"]))
+                    with col1:
 
-                    if car["available"]:
-                        st.success("Available")
-                    else:
-                        st.error("Rented")
+                        st.subheader(car["name"])
+
+                        st.write("Car ID:", car["id"])
+                        st.write("Car Type:", car["type"])
+
+                        st.write(
+                            "Rent Per Day:",
+                            money(car["rent"])
+                        )
+
+                    with col2:
+
+                        if car["available"]:
+
+                            st.success("Available")
+
+                        else:
+
+                            st.error("Rented")
 
         else:
-            st.warning("Car not found.")
+
+            st.warning("No matching car found.")
 
 
 # ==========================================
@@ -440,7 +565,10 @@ elif page == "Rental History":
 
         for rental in rentals:
 
-            car = car_lookup.get(rental["car_id"], {})
+            car = car_lookup.get(
+                rental["car_id"],
+                {}
+            )
 
             history.append({
                 "Rental ID": rental["id"],
@@ -448,7 +576,7 @@ elif page == "Rental History":
                 "Car": car.get("name", "Unknown"),
                 "Days": rental["days"],
                 "Rent Per Day": money(rental["rent_per_day"]),
-                "Total": money(rental["total"]),
+                "Total Amount": money(rental["total"]),
                 "Status": rental["status"],
                 "Rental Date": rental["rented_at"],
                 "Due Date": rental["due_date"],
@@ -463,7 +591,27 @@ elif page == "Rental History":
             hide_index=True
         )
 
+        st.divider()
+
+        col1, col2 = st.columns(2)
+
+        col1.metric(
+            "Total Rentals",
+            len(rentals)
+        )
+
+        completed = sum(
+            1 for r in rentals
+            if r["status"] == "Returned"
+        )
+
+        col2.metric(
+            "Completed Rentals",
+            completed
+        )
+
     else:
+
         st.info("No rental history available.")
 
 
@@ -474,5 +622,6 @@ elif page == "Rental History":
 st.divider()
 
 st.caption(
-    "Car Rental System | Python + Streamlit + Supabase"
+    "© 2026 Car Rental Management System | "
+    "Python | Streamlit | Supabase"
 )
