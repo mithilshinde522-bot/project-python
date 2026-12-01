@@ -2,7 +2,6 @@
 import streamlit as st
 import pandas as pd
 from supabase import create_client
-from datetime import date
 
 # ==========================================
 # PAGE CONFIGURATION
@@ -21,7 +20,7 @@ st.set_page_config(
 
 st.markdown("""
 <style>
-    .main {
+    .stApp {
         background-color: #f5f7fb;
     }
 
@@ -42,7 +41,7 @@ st.markdown("""
     }
 
     div[data-testid="stMetric"] {
-        background: white;
+        background-color: white;
         border: 1px solid #e2e8f0;
         padding: 18px;
         border-radius: 12px;
@@ -73,15 +72,11 @@ def get_database():
 try:
     supabase = get_database()
 
-    # Test connection
     supabase.table("cars").select("id").limit(1).execute()
 
 except Exception as e:
     st.error("Database connection failed.")
     st.error(str(e))
-    st.info(
-        "Check your Supabase URL, API key and database setup."
-    )
     st.stop()
 
 
@@ -174,6 +169,7 @@ with st.sidebar:
     st.divider()
 
     st.markdown("### About")
+
     st.caption(
         "Car Rental Management System "
         "built using Python, Streamlit "
@@ -242,29 +238,16 @@ if page == "Dashboard":
 
     col1, col2, col3, col4 = st.columns(4)
 
-    col1.metric(
-        "Total Cars",
-        len(cars)
-    )
-
-    col2.metric(
-        "Available Cars",
-        len(available_cars)
-    )
-
-    col3.metric(
-        "Rented Cars",
-        len(rented_cars)
-    )
+    col1.metric("Total Cars", len(cars))
+    col2.metric("Available Cars", len(available_cars))
+    col3.metric("Rented Cars", len(rented_cars))
 
     active_rentals = [
-        r for r in rentals if r["status"] == "Active"
+        r for r in rentals
+        if r["status"] == "Active"
     ]
 
-    col4.metric(
-        "Active Rentals",
-        len(active_rentals)
-    )
+    col4.metric("Active Rentals", len(active_rentals))
 
     st.divider()
 
@@ -282,9 +265,7 @@ if page == "Dashboard":
             "available": "Available"
         })
 
-        df["Rent Per Day"] = df["Rent Per Day"].apply(
-            money
-        )
+        df["Rent Per Day"] = df["Rent Per Day"].apply(money)
 
         df["Available"] = df["Available"].map({
             True: "Available",
@@ -306,14 +287,13 @@ if page == "Dashboard":
 
     col1, col2 = st.columns(2)
 
+    total_revenue = sum(
+        float(r["total"]) for r in rentals
+    )
+
     col1.metric(
         "Total Rental Records",
         len(rentals)
-    )
-
-    total_revenue = sum(
-        float(r["total"])
-        for r in rentals
     )
 
     col2.metric(
@@ -345,9 +325,7 @@ elif page == "Available Cars":
             "rent": "Rent Per Day"
         })
 
-        df["Rent Per Day"] = df["Rent Per Day"].apply(
-            money
-        )
+        df["Rent Per Day"] = df["Rent Per Day"].apply(money)
 
         st.dataframe(
             df[[
@@ -361,6 +339,7 @@ elif page == "Available Cars":
         )
 
     else:
+
         st.warning("No cars are currently available.")
 
 
@@ -436,25 +415,11 @@ elif page == "Rent a Car":
                             int(days)
                         )
 
-                        st.success(
-                            "Car rented successfully!"
-                        )
+                        st.success("Car rented successfully!")
 
-                        st.write(
-                            "Rental ID:",
-                            result["rental_id"]
-                        )
-
-                        st.write(
-                            "Customer:",
-                            result["customer"]
-                        )
-
-                        st.write(
-                            "Car:",
-                            result["car_name"]
-                        )
-
+                        st.write("Rental ID:", result["rental_id"])
+                        st.write("Customer:", result["customer"])
+                        st.write("Car:", result["car_name"])
                         st.write(
                             "Total Amount:",
                             money(result["total"])
@@ -500,4 +465,149 @@ elif page == "Return a Car":
             submitted = st.form_submit_button(
                 "Return Car",
                 use_container_width=True,
-                type="primary
+                type="primary"
+            )
+
+            if submitted:
+
+                try:
+
+                    result = return_vehicle(car_id)
+
+                    st.success("Car returned successfully!")
+
+                    st.write("Car:", result["car_name"])
+                    st.write("Customer:", result["customer"])
+
+                    st.rerun()
+
+                except Exception as e:
+
+                    st.error(
+                        f"Return failed: {str(e)}"
+                    )
+
+
+# ==========================================
+# SEARCH CAR
+# ==========================================
+
+elif page == "Search Car":
+
+    st.subheader("🔍 Search Cars")
+
+    search = st.text_input(
+        "Enter Car ID or Car Name",
+        placeholder="Example: 1 or Maruti Swift"
+    )
+
+    if search.strip():
+
+        results = [
+            car for car in cars
+            if (
+                search.strip().lower() in str(car["id"]).lower()
+                or search.strip().lower() in car["name"].lower()
+            )
+        ]
+
+        if results:
+
+            for car in results:
+
+                with st.container(border=True):
+
+                    col1, col2 = st.columns([3, 1])
+
+                    with col1:
+
+                        st.markdown(f"### {car['name']}")
+
+                        st.write("Car ID:", car["id"])
+                        st.write("Type:", car["type"])
+
+                        st.write(
+                            "Rent Per Day:",
+                            money(car["rent"])
+                        )
+
+                    with col2:
+
+                        if car["available"]:
+                            st.success("Available")
+                        else:
+                            st.error("Rented")
+
+        else:
+
+            st.warning("No matching car found.")
+
+
+# ==========================================
+# RENTAL HISTORY
+# ==========================================
+
+elif page == "Rental History":
+
+    st.subheader("📋 Rental History")
+
+    if rentals:
+
+        history = []
+
+        for rental in rentals:
+
+            car = car_lookup.get(
+                rental["car_id"],
+                {}
+            )
+
+            history.append({
+                "Rental ID": rental["id"],
+                "Customer": rental["customer"],
+                "Car": car.get("name", "Unknown"),
+                "Days": rental["days"],
+                "Rent Per Day": money(rental["rent_per_day"]),
+                "Total Amount": money(rental["total"]),
+                "Status": rental["status"],
+                "Rental Date": rental["rented_at"],
+                "Due Date": rental["due_date"],
+                "Returned At": rental["returned_at"] or "-"
+            })
+
+        df = pd.DataFrame(history)
+
+        st.dataframe(
+            df,
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.divider()
+
+        col1, col2 = st.columns(2)
+
+        col1.metric("Total Rentals", len(rentals))
+
+        completed = sum(
+            1 for r in rentals
+            if r["status"] == "Returned"
+        )
+
+        col2.metric("Completed Rentals", completed)
+
+    else:
+
+        st.info("No rental history available yet.")
+
+
+# ==========================================
+# FOOTER
+# ==========================================
+
+st.divider()
+
+st.caption(
+    "© 2026 Car Rental System | "
+    "Developed using Python, Streamlit and Supabase"
+)
